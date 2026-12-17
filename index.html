@@ -43,6 +43,20 @@
       100% { transform: scale(1); opacity: 1; }
     }
     .animate-pop-in { animation: popIn 0.22s ease-out forwards; }
+    @keyframes flipInRight {
+      0% { transform: perspective(900px) rotateY(-14deg) translateX(24px); opacity: 0; }
+      100% { transform: perspective(900px) rotateY(0deg) translateX(0); opacity: 1; }
+    }
+    @keyframes flipInLeft {
+      0% { transform: perspective(900px) rotateY(14deg) translateX(-24px); opacity: 0; }
+      100% { transform: perspective(900px) rotateY(0deg) translateX(0); opacity: 1; }
+    }
+    .animate-flip-next { animation: flipInRight 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .animate-flip-prev { animation: flipInLeft 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .book-shadow {
+      box-shadow: 0 10px 28px -8px rgba(107, 83, 58, 0.16), inset 10px 0 18px -12px rgba(138, 108, 79, 0.18);
+    }
+
   </style>
 </head>
 <body>
@@ -174,6 +188,10 @@
       const [tab, setTab] = useState('home'); // home | booklet | badges | settings
       const [filterTag, setFilterTag] = useState('');
       const [bookletChapter, setBookletChapter] = useState('all');
+      const [bookletMode, setBookletMode] = useState('page'); // page | toc
+      const [currentPageIdx, setCurrentPageIdx] = useState(0);
+      const [flipDir, setFlipDir] = useState('next'); // next | prev
+      const touchStartX = useRef(null);
 
       // Compose / Edit drawer state
       const [isComposeOpen, setIsComposeOpen] = useState(false);
@@ -256,6 +274,42 @@
       const filteredEntries = useMemo(() => {
         return filterTag ? entries.filter(e => e.tags?.includes(filterTag)) : entries;
       }, [entries, filterTag]);
+
+      const bookletPages = useMemo(() => {
+        const src = bookletChapter === 'all'
+          ? entries
+          : entries.filter(e => (e.chapterId || 'daily') === bookletChapter);
+        return [...src].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      }, [entries, bookletChapter]);
+
+      useEffect(() => {
+        if (currentPageIdx >= bookletPages.length) {
+          setCurrentPageIdx(Math.max(0, bookletPages.length - 1));
+        }
+      }, [bookletPages.length, currentPageIdx]);
+
+      const goToPage = (idx, dir) => {
+        const clamped = Math.max(0, Math.min(bookletPages.length - 1, idx));
+        setFlipDir(dir || (clamped >= currentPageIdx ? 'next' : 'prev'));
+        setCurrentPageIdx(clamped);
+        setBookletMode('page');
+      };
+
+      const handleTouchStart = (e) => {
+        touchStartX.current = e.touches[0].clientX;
+      };
+      const handleTouchEnd = (e) => {
+        if (touchStartX.current === null) return;
+        const diff = e.changedTouches[0].clientX - touchStartX.current;
+        if (Math.abs(diff) > 48) {
+          if (diff < 0 && currentPageIdx < bookletPages.length - 1) {
+            goToPage(currentPageIdx + 1, 'next');
+          } else if (diff > 0 && currentPageIdx > 0) {
+            goToPage(currentPageIdx - 1, 'prev');
+          }
+        }
+        touchStartX.current = null;
+      };
 
       const groupedByDate = useMemo(() => {
         const src = bookletChapter === 'all'
@@ -802,15 +856,28 @@
                 <div className="flex items-center justify-between px-1">
                   <div>
                     <h2 className="text-base font-bold">我的小冊</h2>
-                    <p className="text-xs text-[#8C7A68]">依主題章節裝訂你的生活紀錄</p>
+                    <p className="text-xs text-[#8C7A68]">像翻書一樣回顧每一頁生活</p>
                   </div>
-                  <button onClick={() => setTab('settings')} className="text-[11px] text-[#C87D4B] font-medium">＋ 管理主題</button>
+                  <div className="flex items-center gap-1.5 bg-white border border-[#E8DCCB] rounded-full p-0.5">
+                    <button
+                      onClick={() => setBookletMode('toc')}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition ${bookletMode === 'toc' ? 'bg-[#4A3F35] text-white' : 'text-[#7D6B5A]'}`}
+                    >
+                      📑 目錄
+                    </button>
+                    <button
+                      onClick={() => setBookletMode('page')}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition ${bookletMode === 'page' ? 'bg-[#C87D4B] text-white' : 'text-[#7D6B5A]'}`}
+                    >
+                      📖 翻頁
+                    </button>
+                  </div>
                 </div>
 
                 {/* Theme Chapter Tabs */}
                 <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                   <button
-                    onClick={() => setBookletChapter('all')}
+                    onClick={() => { setBookletChapter('all'); setCurrentPageIdx(0); }}
                     className={`shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-medium border transition ${bookletChapter === 'all' ? 'bg-[#4A3F35] text-white border-[#4A3F35]' : 'bg-white text-[#7D6B5A] border-[#E8DCCB]'}`}
                   >
                     📚 全部章節
@@ -818,7 +885,7 @@
                   {chapters.map(ch => (
                     <button
                       key={ch.id}
-                      onClick={() => setBookletChapter(ch.id)}
+                      onClick={() => { setBookletChapter(ch.id); setCurrentPageIdx(0); }}
                       className={`shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-medium border transition flex items-center gap-1 ${bookletChapter === ch.id ? 'bg-[#C87D4B] text-white border-[#C87D4B]' : 'bg-white text-[#7D6B5A] border-[#E8DCCB]'}`}
                     >
                       <span>{ch.icon}</span>
@@ -827,44 +894,153 @@
                   ))}
                 </div>
 
-                {groupedByDate.length === 0 ? (
-                  <div className="paper-card rounded-3xl p-8 text-center text-sm text-[#9A8978]">這個主題章節目前還是空白頁。</div>
-                ) : (
-                  groupedByDate.map(([dateStr, list]) => (
-                    <div key={dateStr} className="paper-card rounded-3xl p-5 space-y-4 relative overflow-hidden">
-                      <div className="absolute left-0 top-0 bottom-0 w-2 bg-[#E8D8C3]" />
-                      <div className="pl-2 flex items-baseline justify-between border-b border-dashed border-[#E5D7C5] pb-2">
-                        <h3 className="font-bold text-sm text-[#4A3F35]">{formatDisplayDate(dateStr)}</h3>
-                        <span className="text-[11px] text-[#9A8978]">{list.length} 則紀錄</span>
+                {bookletPages.length === 0 ? (
+                  <div className="paper-card rounded-3xl p-8 text-center text-sm text-[#9A8978]">
+                    這個主題章節目前還是空白頁，點下方「＋」寫下第一頁吧。
+                  </div>
+                ) : bookletMode === 'toc' ? (
+                  /* Table of Contents (目錄頁) */
+                  <div className="paper-card rounded-3xl p-5 space-y-4 relative overflow-hidden book-shadow">
+                    <div className="absolute left-0 top-0 bottom-0 w-2.5 bg-[#E3D1B8]" />
+                    <div className="pl-2 flex items-center justify-between border-b border-dashed border-[#E5D7C5] pb-2.5">
+                      <div>
+                        <h3 className="font-bold text-sm text-[#4A3F35]">📑 小冊目錄</h3>
+                        <p className="text-[11px] text-[#9A8978]">共 {bookletPages.length} 頁，點擊即可直接翻到該頁</p>
                       </div>
-                      <div className="pl-2 space-y-4">
-                        {list.map(entry => {
-                          const m = getMoodObj(entry);
-                          const chap = getChapterObj(entry.chapterId);
-                          return (
-                            <div key={entry.id} className="space-y-2">
-                              {entry.photo && (
-                                <div className="bg-white p-2 pb-6 rounded-xl shadow-sm border border-[#EFE5D8] rotate-[-0.6deg]">
-                                  <img src={entry.photo} alt="" className="w-full h-48 object-cover rounded-lg" />
-                                </div>
-                              )}
-                              <div className="flex items-start gap-2">
-                                <span className="text-base mt-0.5">{m.emoji}</span>
-                                <div className="flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF3EA] text-[#8C7A68]">{chap.icon} {chap.title}</span>
-                                    <button onClick={() => openEditEntry(entry)} className="text-[11px] text-[#9A8978] hover:text-[#C87D4B]">✎ 編輯</button>
+                      <button onClick={() => setTab('settings')} className="text-[11px] text-[#C87D4B] font-medium">＋ 管理主題</button>
+                    </div>
+                    <div className="pl-2 space-y-4 max-h-[55vh] overflow-y-auto pr-1">
+                      {groupedByDate.map(([dateStr, list]) => (
+                        <div key={dateStr} className="space-y-1.5">
+                          <div className="text-[11px] font-semibold text-[#8C7A68] bg-[#FAF3EA] inline-block px-2.5 py-0.5 rounded-full">
+                            {formatDisplayDate(dateStr)}
+                          </div>
+                          <div className="space-y-1">
+                            {list.map(entry => {
+                              const pageIdx = bookletPages.findIndex(p => p.id === entry.id);
+                              const m = getMoodObj(entry);
+                              const chap = getChapterObj(entry.chapterId);
+                              const preview = entry.text
+                                ? (entry.text.length > 22 ? entry.text.slice(0, 22) + '…' : entry.text)
+                                : '（一張照片）';
+                              return (
+                                <button
+                                  key={entry.id}
+                                  onClick={() => goToPage(pageIdx, 'next')}
+                                  className="w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-2xl hover:bg-[#FAF6F0] active:scale-[0.99] transition border border-transparent hover:border-[#EFE5D8]"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-base shrink-0">{m.emoji}</span>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-medium text-[#4A3F35] truncate">{preview}</div>
+                                      <div className="text-[10px] text-[#9A8978]">{getTimeStr(entry.createdAt)} · {chap.icon} {chap.title}</div>
+                                    </div>
                                   </div>
-                                  <p className="text-sm text-[#4A3F35] leading-relaxed mt-1 whitespace-pre-wrap">{entry.text || '（留白的一張照片）'}</p>
-                                  <p className="text-[11px] text-[#9A8978] mt-1">{getTimeStr(entry.createdAt)} {entry.tags?.join(' ')}</p>
-                                </div>
+                                  <span className="text-[11px] font-semibold text-[#C87D4B] shrink-0">
+                                    P.{pageIdx + 1}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  /* Book Page Flip View (書本翻頁模式) */
+                  (() => {
+                    const entry = bookletPages[currentPageIdx] || bookletPages[0];
+                    const m = getMoodObj(entry);
+                    const c = getColor(m.colorId);
+                    const chap = getChapterObj(entry.chapterId);
+                    return (
+                      <div className="space-y-3">
+                        <div
+                          key={entry.id}
+                          onTouchStart={handleTouchStart}
+                          onTouchEnd={handleTouchEnd}
+                          className={`bg-[#FFFDF9] rounded-r-3xl rounded-l-xl border border-[#E8D8C3] book-shadow p-5 pl-6 min-h-[380px] flex flex-col justify-between relative overflow-hidden ${flipDir === 'next' ? 'animate-flip-next' : 'animate-flip-prev'}`}
+                        >
+                          {/* Book Spine */}
+                          <div className="absolute left-0 top-0 bottom-0 w-3 bg-gradient-to-r from-[#D9C3A8] to-[#EFE1CE]" />
+
+                          <div className="space-y-3">
+                            {/* Page Header */}
+                            <div className="flex items-center justify-between border-b border-dashed border-[#E5D7C5] pb-2.5">
+                              <div>
+                                <div className="text-xs font-bold text-[#4A3F35]">{formatDisplayDate(getDateStr(entry.createdAt))}</div>
+                                <div className="text-[10px] text-[#9A8978] mt-0.5">{getTimeStr(entry.createdAt)} {entry.updatedAt && entry.updatedAt !== entry.createdAt ? '（已編輯）' : ''}</div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button onClick={() => openEditEntry(entry)} className="text-[11px] text-[#8C7A68] hover:text-[#C87D4B]">✎ 編輯</button>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF3EA] text-[#8C7A68] border border-[#EFE5D8]">
+                                  {chap.icon} {chap.title}
+                                </span>
                               </div>
                             </div>
-                          );
-                        })}
+
+                            {/* Mood Badge */}
+                            <div>
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${c.bg} ${c.border} ${c.text}`}>
+                                <span>{m.emoji}</span>
+                                <span>{m.label}</span>
+                              </span>
+                            </div>
+
+                            {/* Polaroid Photo */}
+                            {entry.photo && (
+                              <div className="bg-white p-2 pb-6 rounded-xl shadow-sm border border-[#EFE5D8] rotate-[-0.6deg]">
+                                <img src={entry.photo} alt="" className="w-full max-h-60 object-cover rounded-lg" />
+                              </div>
+                            )}
+
+                            {/* Entry Text */}
+                            <p className="text-sm leading-7 whitespace-pre-wrap text-[#4A3F35]">
+                              {entry.text || '（留白的一張照片，讓畫面替此刻說話。）'}
+                            </p>
+                          </div>
+
+                          {/* Page Footer */}
+                          <div className="pt-4 mt-4 border-t border-dashed border-[#EFE5D8] flex items-center justify-between">
+                            <div className="flex flex-wrap gap-1">
+                              {entry.tags?.map(t => (
+                                <span key={t} className="text-[10px] px-2 py-0.5 rounded-full bg-[#F5EFE6] text-[#7D6B5A]">{t}</span>
+                              ))}
+                            </div>
+                            <span className="text-[11px] font-medium text-[#9A8978] shrink-0">
+                              — 第 {currentPageIdx + 1} / {bookletPages.length} 頁 —
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Flip Controls */}
+                        <div className="flex items-center justify-between gap-2 px-1">
+                          <button
+                            disabled={currentPageIdx === 0}
+                            onClick={() => goToPage(currentPageIdx - 1, 'prev')}
+                            className={`flex-1 py-2.5 rounded-2xl text-xs font-medium border transition ${currentPageIdx === 0 ? 'bg-[#F5F0E8] text-[#B8A99A] border-[#EAE0D2]' : 'bg-white text-[#4A3F35] border-[#E0CEB6] active:scale-95'}`}
+                          >
+                            ◀ 上一頁
+                          </button>
+                          <button
+                            onClick={() => setBookletMode('toc')}
+                            className="px-4 py-2.5 rounded-2xl text-xs font-medium bg-[#FAF3EA] text-[#6B5A49] border border-[#E8D8C3] active:scale-95 transition"
+                          >
+                            📑 目錄
+                          </button>
+                          <button
+                            disabled={currentPageIdx >= bookletPages.length - 1}
+                            onClick={() => goToPage(currentPageIdx + 1, 'next')}
+                            className={`flex-1 py-2.5 rounded-2xl text-xs font-medium border transition ${currentPageIdx >= bookletPages.length - 1 ? 'bg-[#F5F0E8] text-[#B8A99A] border-[#EAE0D2]' : 'bg-white text-[#4A3F35] border-[#E0CEB6] active:scale-95'}`}
+                          >
+                            下一頁 ▶
+                          </button>
+                        </div>
+                        <p className="text-center text-[10px] text-[#A89684]">左右滑動頁面或點擊按鈕即可翻頁</p>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })()
                 )}
               </section>
             )}
