@@ -59,7 +59,7 @@
       { id: 'stone', label: '溫灰', bg: 'bg-stone-100', text: 'text-stone-700', border: 'border-stone-300', dot: 'bg-stone-400' },
     ];
 
-    const EMOJI_CHOICES = ['☀️', '🌸', '🍵', '✨', '😌', '🌧️', '💛', '🫶', '📚', '🎵', '🚶‍♀️', '🧸', '🍰', '🌙', '💭', '🌿'];
+    const DEFAULT_EMOJI_CHOICES = ['☀️', '🌸', '🍵', '✨', '😌', '🌧️', '💛', '🫶', '📚', '🎵', '🚶‍♀️', '🧸', '🍰', '🌙', '💭', '🌿'];
 
     const DEFAULT_MOODS = [
       { id: 'happy', emoji: '☀️', label: '很開心', colorId: 'amber' },
@@ -72,7 +72,13 @@
 
     const DEFAULT_TAGS = ['#通勤路上', '#今日小確幸', '#吃好料', '#放空時刻', '#運動散步', '#晚安'];
 
-    const BADGES = [
+    const DEFAULT_CHAPTERS = [
+      { id: 'daily', icon: '📖', title: '日常隨筆' },
+      { id: 'food', icon: '🍽️', title: '食物記' },
+      { id: 'bear-date', icon: '🧸', title: '熊熊約會記' },
+    ];
+
+    const SYSTEM_BADGES = [
       { id: 'first', icon: '🌱', title: '初見微光', desc: '寫下第 1 篇生活卡片', check: (entries) => entries.length >= 1 },
       { id: 'five', icon: '🚇', title: '通勤觀察家', desc: '累積完成 5 篇紀錄', check: (entries) => entries.length >= 5 },
       { id: 'photo1', icon: '📷', title: '光影捕手', desc: '上傳第 1 張生活照片', check: (entries) => entries.some(e => !!e.photo) },
@@ -150,22 +156,29 @@
           id: 'welcome-1',
           moodId: 'calm',
           moodSnapshot: DEFAULT_MOODS[1],
-          text: '歡迎來到「拾光小冊」！通勤的時候挑一個心情、寫一句話或拍張照片，就能把今天溫柔地收藏起來。',
+          chapterId: 'daily',
+          text: '歡迎來到「拾光小冊」！現在可以把每一篇卡片分類到「食物記」、「熊熊約會記」等主題章節，發布後也能隨時回來編輯內容。',
           tags: ['#通勤路上', '#今日小確幸'],
           photo: null,
           createdAt: new Date().toISOString(),
         }
       ]);
       const [moods, setMoods] = useState(saved?.moods || DEFAULT_MOODS);
+      const [moodIcons, setMoodIcons] = useState(saved?.moodIcons || DEFAULT_EMOJI_CHOICES);
       const [tags, setTags] = useState(saved?.tags || DEFAULT_TAGS);
+      const [chapters, setChapters] = useState(saved?.chapters || DEFAULT_CHAPTERS);
+      const [customBadges, setCustomBadges] = useState(saved?.customBadges || []);
       const [clientId, setClientId] = useState(saved?.clientId || '');
+
       const [tab, setTab] = useState('home'); // home | booklet | badges | settings
       const [filterTag, setFilterTag] = useState('');
-      const [bookletMood, setBookletMood] = useState('all');
+      const [bookletChapter, setBookletChapter] = useState('all');
 
-      // Compose drawer state
+      // Compose / Edit drawer state
       const [isComposeOpen, setIsComposeOpen] = useState(false);
+      const [editingEntryId, setEditingEntryId] = useState(null);
       const [selectedMoodId, setSelectedMoodId] = useState(moods[0]?.id || 'happy');
+      const [selectedChapterId, setSelectedChapterId] = useState(chapters[0]?.id || 'daily');
       const [text, setText] = useState('');
       const [selectedTags, setSelectedTags] = useState([]);
       const [photo, setPhoto] = useState(null);
@@ -176,11 +189,20 @@
       const [showReminder, setShowReminder] = useState(false);
       const [toast, setToast] = useState(null);
 
-      // Custom mood & tag inputs
+      // Custom mood, icon, tag, chapter inputs
       const [newMoodEmoji, setNewMoodEmoji] = useState('🌸');
       const [newMoodLabel, setNewMoodLabel] = useState('');
       const [newMoodColor, setNewMoodColor] = useState('rose');
+      const [newIconInput, setNewIconInput] = useState('');
       const [newTagText, setNewTagText] = useState('');
+      const [newChapterIcon, setNewChapterIcon] = useState('📌');
+      const [newChapterTitle, setNewChapterTitle] = useState('');
+
+      // Custom badge modal state
+      const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
+      const [newBadgeIcon, setNewBadgeIcon] = useState('🏆');
+      const [newBadgeTitle, setNewBadgeTitle] = useState('');
+      const [newBadgeDesc, setNewBadgeDesc] = useState('');
 
       // Google Drive sync state
       const [syncStatus, setSyncStatus] = useState('local'); // local | syncing | synced | error
@@ -192,17 +214,32 @@
         setTimeout(() => setToast(null), 2800);
       };
 
+      const buildPayload = (overrides = {}) => ({
+        entries: overrides.entries ?? entries,
+        moods: overrides.moods ?? moods,
+        moodIcons: overrides.moodIcons ?? moodIcons,
+        tags: overrides.tags ?? tags,
+        chapters: overrides.chapters ?? chapters,
+        customBadges: overrides.customBadges ?? customBadges,
+        updatedAt: new Date().toISOString(),
+      });
+
       // Save locally whenever state changes
       useEffect(() => {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ entries, moods, tags, clientId, lastSyncedAt }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            entries, moods, moodIcons, tags, chapters, customBadges, clientId, lastSyncedAt
+          }));
         } catch (e) {
           notify('本機儲存空間已滿，建議先匯出備份或減少大尺寸照片');
         }
-      }, [entries, moods, tags, clientId, lastSyncedAt]);
+      }, [entries, moods, moodIcons, tags, chapters, customBadges, clientId, lastSyncedAt]);
 
       const streak = useMemo(() => calcStreak(entries), [entries]);
-      const unlockedBadges = useMemo(() => BADGES.filter(b => b.check(entries, streak)), [entries, streak]);
+      const unlockedSystemBadges = useMemo(() => SYSTEM_BADGES.filter(b => b.check(entries, streak)), [entries, streak]);
+      const unlockedCustomCount = useMemo(() => customBadges.filter(b => b.unlocked).length, [customBadges]);
+      const totalBadgeCount = SYSTEM_BADGES.length + customBadges.length;
+      const totalUnlockedCount = unlockedSystemBadges.length + unlockedCustomCount;
 
       const todayStr = getDateStr(new Date().toISOString());
       const todayEntries = useMemo(() => entries.filter(e => getDateStr(e.createdAt) === todayStr), [entries, todayStr]);
@@ -220,7 +257,9 @@
       }, [entries, filterTag]);
 
       const groupedByDate = useMemo(() => {
-        const src = bookletMood === 'all' ? entries : entries.filter(e => e.moodId === bookletMood);
+        const src = bookletChapter === 'all'
+          ? entries
+          : entries.filter(e => (e.chapterId || 'daily') === bookletChapter);
         const groups = {};
         src.forEach(e => {
           const d = getDateStr(e.createdAt);
@@ -228,7 +267,7 @@
           groups[d].push(e);
         });
         return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
-      }, [entries, bookletMood]);
+      }, [entries, bookletChapter]);
 
       // Google Drive API helpers
       const findDriveFileId = async (token) => {
@@ -239,43 +278,6 @@
         if (!res.ok) throw new Error('Drive 查詢失敗');
         const data = await res.json();
         return data.files?.[0]?.id || null;
-      };
-
-      const pullAndMergeFromDrive = async (token, localData) => {
-        setSyncStatus('syncing');
-        try {
-          const fileId = await findDriveFileId(token);
-          if (fileId) {
-            const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-            if (res.ok) {
-              const cloud = await res.json();
-              const mergedMap = new Map();
-              [...(cloud.entries || []), ...localData.entries].forEach(item => mergedMap.set(item.id, item));
-              const mergedEntries = Array.from(mergedMap.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-              const mergedMoods = localData.moods.length ? localData.moods : (cloud.moods || DEFAULT_MOODS);
-              const mergedTags = Array.from(new Set([...(cloud.tags || []), ...localData.tags]));
-              setEntries(mergedEntries);
-              setMoods(mergedMoods);
-              setTags(mergedTags);
-              await pushToDrive(token, fileId, { entries: mergedEntries, moods: mergedMoods, tags: mergedTags, updatedAt: new Date().toISOString() });
-              const now = new Date().toISOString();
-              setLastSyncedAt(now);
-              setSyncStatus('synced');
-              notify('已與 Google 雲端硬碟雙向同步');
-              return;
-            }
-          }
-          await pushToDrive(token, null, { ...localData, updatedAt: new Date().toISOString() });
-          setLastSyncedAt(new Date().toISOString());
-          setSyncStatus('synced');
-          notify('已在雲端硬碟建立「拾光小冊」同步檔');
-        } catch (err) {
-          console.error(err);
-          setSyncStatus('error');
-          notify('雲端同步失敗，請檢查 Client ID 與授權網址');
-        }
       };
 
       const pushToDrive = async (token, existingFileId, payload) => {
@@ -293,6 +295,70 @@
           body: form,
         });
         if (!res.ok) throw new Error('Drive 上傳失敗');
+      };
+
+      const pullAndMergeFromDrive = async (token, localData) => {
+        setSyncStatus('syncing');
+        try {
+          const fileId = await findDriveFileId(token);
+          if (fileId) {
+            const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+              headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res.ok) {
+              const cloud = await res.json();
+              const entryMap = new Map();
+              (cloud.entries || []).forEach(item => entryMap.set(item.id, item));
+              localData.entries.forEach(item => {
+                const prev = entryMap.get(item.id);
+                if (!prev || (item.updatedAt || item.createdAt) >= (prev.updatedAt || prev.createdAt)) {
+                  entryMap.set(item.id, item);
+                }
+              });
+              const mergedEntries = Array.from(entryMap.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+              const mergedMoods = localData.moods.length ? localData.moods : (cloud.moods || DEFAULT_MOODS);
+              const mergedMoodIcons = Array.from(new Set([...(cloud.moodIcons || DEFAULT_EMOJI_CHOICES), ...localData.moodIcons]));
+              const mergedTags = Array.from(new Set([...(cloud.tags || []), ...localData.tags]));
+
+              const chapMap = new Map();
+              [...(cloud.chapters || DEFAULT_CHAPTERS), ...localData.chapters].forEach(c => chapMap.set(c.id, c));
+              const mergedChapters = Array.from(chapMap.values());
+
+              const badgeMap = new Map();
+              [...(cloud.customBadges || []), ...localData.customBadges].forEach(b => badgeMap.set(b.id, b));
+              const mergedBadges = Array.from(badgeMap.values());
+
+              setEntries(mergedEntries);
+              setMoods(mergedMoods);
+              setMoodIcons(mergedMoodIcons);
+              setTags(mergedTags);
+              setChapters(mergedChapters);
+              setCustomBadges(mergedBadges);
+
+              await pushToDrive(token, fileId, {
+                entries: mergedEntries,
+                moods: mergedMoods,
+                moodIcons: mergedMoodIcons,
+                tags: mergedTags,
+                chapters: mergedChapters,
+                customBadges: mergedBadges,
+                updatedAt: new Date().toISOString()
+              });
+              setLastSyncedAt(new Date().toISOString());
+              setSyncStatus('synced');
+              notify('已與 Google 雲端硬碟雙向同步');
+              return;
+            }
+          }
+          await pushToDrive(token, null, { ...localData, updatedAt: new Date().toISOString() });
+          setLastSyncedAt(new Date().toISOString());
+          setSyncStatus('synced');
+          notify('已在雲端硬碟建立「拾光小冊」同步檔');
+        } catch (err) {
+          console.error(err);
+          setSyncStatus('error');
+          notify('雲端同步失敗，請檢查 Client ID 與授權網址');
+        }
       };
 
       const handleConnectDrive = () => {
@@ -315,23 +381,38 @@
               return;
             }
             setAccessToken(resp.access_token);
-            pullAndMergeFromDrive(resp.access_token, { entries, moods, tags });
+            pullAndMergeFromDrive(resp.access_token, buildPayload());
           }
         });
         tokenClient.requestAccessToken();
       };
 
-      const autoPushIfConnected = (nextEntries, nextMoods, nextTags) => {
+      const autoPushIfConnected = (overrides = {}) => {
         if (!accessToken) return;
         setSyncStatus('syncing');
-        pushToDrive(accessToken, null, { entries: nextEntries, moods: nextMoods, tags: nextTags, updatedAt: new Date().toISOString() })
+        pushToDrive(accessToken, null, buildPayload(overrides))
           .then(() => { setLastSyncedAt(new Date().toISOString()); setSyncStatus('synced'); })
           .catch(() => setSyncStatus('error'));
       };
 
-      // Entry actions
+      // Compose & Edit actions
       const openComposeWithMood = (moodId) => {
+        setEditingEntryId(null);
         setSelectedMoodId(moodId || moods[0]?.id);
+        setSelectedChapterId(chapters[0]?.id || 'daily');
+        setText('');
+        setSelectedTags([]);
+        setPhoto(null);
+        setIsComposeOpen(true);
+      };
+
+      const openEditEntry = (entry) => {
+        setEditingEntryId(entry.id);
+        setSelectedMoodId(entry.moodId || moods[0]?.id);
+        setSelectedChapterId(entry.chapterId || chapters[0]?.id || 'daily');
+        setText(entry.text || '');
+        setSelectedTags(entry.tags || []);
+        setPhoto(entry.photo || null);
         setIsComposeOpen(true);
       };
 
@@ -349,15 +430,36 @@
           return;
         }
         const moodObj = moods.find(m => m.id === selectedMoodId) || moods[0] || DEFAULT_MOODS[0];
-        const prevUnlocked = new Set(unlockedBadges.map(b => b.id));
+        if (editingEntryId) {
+          const nextEntries = entries.map(e => e.id === editingEntryId ? {
+            ...e,
+            moodId: moodObj.id,
+            moodSnapshot: moodObj,
+            chapterId: selectedChapterId,
+            text: text.trim(),
+            tags: selectedTags,
+            photo,
+            updatedAt: new Date().toISOString(),
+          } : e);
+          setEntries(nextEntries);
+          setIsComposeOpen(false);
+          setEditingEntryId(null);
+          autoPushIfConnected({ entries: nextEntries });
+          notify('已更新這張卡片 ✨');
+          return;
+        }
+
+        const prevUnlocked = new Set(unlockedSystemBadges.map(b => b.id));
         const newEntry = {
           id: `e-${Date.now()}`,
           moodId: moodObj.id,
           moodSnapshot: moodObj,
+          chapterId: selectedChapterId,
           text: text.trim(),
           tags: selectedTags,
           photo,
           createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         };
         const nextEntries = [newEntry, ...entries];
         setEntries(nextEntries);
@@ -365,10 +467,10 @@
         setSelectedTags([]);
         setPhoto(null);
         setIsComposeOpen(false);
-        autoPushIfConnected(nextEntries, moods, tags);
+        autoPushIfConnected({ entries: nextEntries });
 
         const nextStreak = calcStreak(nextEntries);
-        const newly = BADGES.find(b => !prevUnlocked.has(b.id) && b.check(nextEntries, nextStreak));
+        const newly = SYSTEM_BADGES.find(b => !prevUnlocked.has(b.id) && b.check(nextEntries, nextStreak));
         notify(newly ? `🎉 解鎖新徽章：${newly.icon} ${newly.title}` : '已收進你的拾光小冊 ✨');
       };
 
@@ -376,19 +478,34 @@
         if (!window.confirm('確定要刪除這篇卡片嗎？')) return;
         const nextEntries = entries.filter(e => e.id !== id);
         setEntries(nextEntries);
-        autoPushIfConnected(nextEntries, moods, tags);
+        autoPushIfConnected({ entries: nextEntries });
         notify('已移除卡片');
       };
 
-      // Custom mood / tag actions
+      // Custom mood icons actions
+      const handleAddMoodIcon = () => {
+        const icon = newIconInput.trim();
+        if (!icon) return;
+        if (moodIcons.includes(icon)) { notify('圖示庫裡已經有這個 icon 囉'); return; }
+        const next = [...moodIcons, icon];
+        setMoodIcons(next);
+        setNewMoodEmoji(icon);
+        setNewIconInput('');
+        autoPushIfConnected({ moodIcons: next });
+        notify(`已新增心情 icon ${icon}`);
+      };
+
+      // Custom mood / tag / chapter actions
       const handleAddMood = () => {
         const label = newMoodLabel.trim();
         if (!label) { notify('請輸入心情名稱'); return; }
         const item = { id: `m-${Date.now()}`, emoji: newMoodEmoji || '✨', label, colorId: newMoodColor };
-        const next = [...moods, item];
-        setMoods(next);
+        const nextMoods = [...moods, item];
+        const nextIcons = moodIcons.includes(item.emoji) ? moodIcons : [...moodIcons, item.emoji];
+        setMoods(nextMoods);
+        setMoodIcons(nextIcons);
         setNewMoodLabel('');
-        autoPushIfConnected(entries, next, tags);
+        autoPushIfConnected({ moods: nextMoods, moodIcons: nextIcons });
         notify(`已新增心情「${item.emoji} ${item.label}」`);
       };
 
@@ -396,7 +513,7 @@
         if (moods.length <= 1) { notify('至少保留一個心情卡片喔'); return; }
         const next = moods.filter(m => m.id !== id);
         setMoods(next);
-        autoPushIfConnected(entries, next, tags);
+        autoPushIfConnected({ moods: next });
         notify('已刪除心情卡片');
       };
 
@@ -408,7 +525,7 @@
         const next = [...tags, t];
         setTags(next);
         setNewTagText('');
-        autoPushIfConnected(entries, moods, next);
+        autoPushIfConnected({ tags: next });
         notify(`已新增標籤 ${t}`);
       };
 
@@ -416,12 +533,67 @@
         const next = tags.filter(x => x !== t);
         setTags(next);
         if (filterTag === t) setFilterTag('');
-        autoPushIfConnected(entries, moods, next);
+        autoPushIfConnected({ tags: next });
+      };
+
+      const handleAddChapter = () => {
+        const title = newChapterTitle.trim();
+        if (!title) { notify('請輸入主題章節名稱'); return; }
+        const item = { id: `c-${Date.now()}`, icon: newChapterIcon.trim() || '📌', title };
+        const next = [...chapters, item];
+        setChapters(next);
+        setNewChapterTitle('');
+        autoPushIfConnected({ chapters: next });
+        notify(`已新增主題「${item.icon} ${item.title}」`);
+      };
+
+      const handleDeleteChapter = (id) => {
+        if (chapters.length <= 1) { notify('至少保留一個主題章節喔'); return; }
+        const next = chapters.filter(c => c.id !== id);
+        setChapters(next);
+        if (bookletChapter === id) setBookletChapter('all');
+        autoPushIfConnected({ chapters: next });
+        notify('已移除主題章節');
+      };
+
+      // Custom Badges actions
+      const handleAddCustomBadge = () => {
+        const title = newBadgeTitle.trim();
+        if (!title) { notify('請輸入成就名稱'); return; }
+        const item = {
+          id: `cb-${Date.now()}`,
+          icon: newBadgeIcon.trim() || '🏆',
+          title,
+          desc: newBadgeDesc.trim() || '我的專屬生活成就',
+          unlocked: false,
+        };
+        const next = [...customBadges, item];
+        setCustomBadges(next);
+        setNewBadgeTitle('');
+        setNewBadgeDesc('');
+        setIsBadgeModalOpen(false);
+        autoPushIfConnected({ customBadges: next });
+        notify(`已新增成就「${item.icon} ${item.title}」`);
+      };
+
+      const handleToggleCustomBadge = (id) => {
+        const next = customBadges.map(b => b.id === id ? { ...b, unlocked: !b.unlocked } : b);
+        const target = next.find(b => b.id === id);
+        setCustomBadges(next);
+        autoPushIfConnected({ customBadges: next });
+        notify(target.unlocked ? `🎉 達成成就：${target.icon} ${target.title}` : `已標記為進行中`);
+      };
+
+      const handleDeleteCustomBadge = (id) => {
+        if (!window.confirm('確定要刪除這個自訂成就嗎？')) return;
+        const next = customBadges.filter(b => b.id !== id);
+        setCustomBadges(next);
+        autoPushIfConnected({ customBadges: next });
       };
 
       // Manual JSON backup
       const handleExportBackup = () => {
-        const blob = new Blob([JSON.stringify({ entries, moods, tags, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -444,7 +616,18 @@
               setEntries(Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
             }
             if (Array.isArray(data.moods) && data.moods.length) setMoods(data.moods);
+            if (Array.isArray(data.moodIcons) && data.moodIcons.length) setMoodIcons(Array.from(new Set([...data.moodIcons, ...moodIcons])));
             if (Array.isArray(data.tags)) setTags(Array.from(new Set([...data.tags, ...tags])));
+            if (Array.isArray(data.chapters) && data.chapters.length) {
+              const cm = new Map();
+              [...chapters, ...data.chapters].forEach(c => cm.set(c.id, c));
+              setChapters(Array.from(cm.values()));
+            }
+            if (Array.isArray(data.customBadges)) {
+              const bm = new Map();
+              [...customBadges, ...data.customBadges].forEach(b => bm.set(b.id, b));
+              setCustomBadges(Array.from(bm.values()));
+            }
             notify('備份檔匯入成功 ✨');
           } catch {
             notify('備份檔格式不正確');
@@ -455,6 +638,7 @@
       };
 
       const getMoodObj = (entry) => moods.find(m => m.id === entry.moodId) || entry.moodSnapshot || DEFAULT_MOODS[0];
+      const getChapterObj = (chapterId) => chapters.find(c => c.id === chapterId) || chapters[0] || DEFAULT_CHAPTERS[0];
 
       return (
         <div className="min-h-screen max-w-md mx-auto relative safe-pb">
@@ -508,7 +692,7 @@
                       <div className="text-[11px] text-[#8C7A68]">今日照片</div>
                     </div>
                     <div className="bg-white/80 rounded-2xl px-3 py-2 flex-1 text-center border border-[#EFE5D8]">
-                      <div className="text-lg font-bold text-[#B57B8C]">{unlockedBadges.length}/{BADGES.length}</div>
+                      <div className="text-lg font-bold text-[#B57B8C]">{totalUnlockedCount}/{totalBadgeCount}</div>
                       <div className="text-[11px] text-[#8C7A68]">已獲徽章</div>
                     </div>
                   </div>
@@ -568,17 +752,28 @@
                     filteredEntries.map(entry => {
                       const m = getMoodObj(entry);
                       const c = getColor(m.colorId);
+                      const chap = getChapterObj(entry.chapterId);
                       return (
                         <article key={entry.id} className="paper-card rounded-3xl p-4 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${c.bg} ${c.border} ${c.text}`}>
-                              <span>{m.emoji}</span>
-                              <span>{m.label}</span>
-                            </span>
-                            <div className="flex items-center gap-2 text-[11px] text-[#9A8978]">
-                              <span>{formatDisplayDate(getDateStr(entry.createdAt))} {getTimeStr(entry.createdAt)}</span>
-                              <button onClick={() => handleDeleteEntry(entry.id)} className="hover:text-rose-500">✕</button>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${c.bg} ${c.border} ${c.text}`}>
+                                <span>{m.emoji}</span>
+                                <span>{m.label}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[#FAF3EA] text-[#8C7A68] border border-[#EFE5D8]">
+                                <span>{chap.icon}</span>
+                                <span>{chap.title}</span>
+                              </span>
                             </div>
+                            <div className="flex items-center gap-2 text-[11px] text-[#9A8978] shrink-0">
+                              <button onClick={() => openEditEntry(entry)} className="hover:text-[#C87D4B] px-1" title="編輯卡片">✎ 編輯</button>
+                              <button onClick={() => handleDeleteEntry(entry.id)} className="hover:text-rose-500 px-1" title="刪除卡片">✕</button>
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-[#9A8978]">
+                            {formatDisplayDate(getDateStr(entry.createdAt))} {getTimeStr(entry.createdAt)}
+                            {entry.updatedAt && entry.updatedAt !== entry.createdAt && <span className="ml-1.5">（已編輯）</span>}
                           </div>
                           {entry.photo && (
                             <div className="rounded-2xl overflow-hidden border border-[#EFE5D8] bg-stone-50">
@@ -606,20 +801,33 @@
                 <div className="flex items-center justify-between px-1">
                   <div>
                     <h2 className="text-base font-bold">我的小冊</h2>
-                    <p className="text-xs text-[#8C7A68]">依日期裝訂你的每一頁生活</p>
+                    <p className="text-xs text-[#8C7A68]">依主題章節裝訂你的生活紀錄</p>
                   </div>
-                  <select
-                    value={bookletMood}
-                    onChange={e => setBookletMood(e.target.value)}
-                    className="text-xs bg-white border border-[#E8DCCB] rounded-xl px-2.5 py-1.5 text-[#4A3F35]"
+                  <button onClick={() => setTab('settings')} className="text-[11px] text-[#C87D4B] font-medium">＋ 管理主題</button>
+                </div>
+
+                {/* Theme Chapter Tabs */}
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <button
+                    onClick={() => setBookletChapter('all')}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-medium border transition ${bookletChapter === 'all' ? 'bg-[#4A3F35] text-white border-[#4A3F35]' : 'bg-white text-[#7D6B5A] border-[#E8DCCB]'}`}
                   >
-                    <option value="all">全部章節</option>
-                    {moods.map(m => <option key={m.id} value={m.id}>{m.emoji} {m.label}</option>)}
-                  </select>
+                    📚 全部章節
+                  </button>
+                  {chapters.map(ch => (
+                    <button
+                      key={ch.id}
+                      onClick={() => setBookletChapter(ch.id)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-medium border transition flex items-center gap-1 ${bookletChapter === ch.id ? 'bg-[#C87D4B] text-white border-[#C87D4B]' : 'bg-white text-[#7D6B5A] border-[#E8DCCB]'}`}
+                    >
+                      <span>{ch.icon}</span>
+                      <span>{ch.title}</span>
+                    </button>
+                  ))}
                 </div>
 
                 {groupedByDate.length === 0 ? (
-                  <div className="paper-card rounded-3xl p-8 text-center text-sm text-[#9A8978]">這個章節目前還是空白頁。</div>
+                  <div className="paper-card rounded-3xl p-8 text-center text-sm text-[#9A8978]">這個主題章節目前還是空白頁。</div>
                 ) : (
                   groupedByDate.map(([dateStr, list]) => (
                     <div key={dateStr} className="paper-card rounded-3xl p-5 space-y-4 relative overflow-hidden">
@@ -631,6 +839,7 @@
                       <div className="pl-2 space-y-4">
                         {list.map(entry => {
                           const m = getMoodObj(entry);
+                          const chap = getChapterObj(entry.chapterId);
                           return (
                             <div key={entry.id} className="space-y-2">
                               {entry.photo && (
@@ -641,7 +850,11 @@
                               <div className="flex items-start gap-2">
                                 <span className="text-base mt-0.5">{m.emoji}</span>
                                 <div className="flex-1">
-                                  <p className="text-sm text-[#4A3F35] leading-relaxed">{entry.text || '（留白的一張照片）'}</p>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF3EA] text-[#8C7A68]">{chap.icon} {chap.title}</span>
+                                    <button onClick={() => openEditEntry(entry)} className="text-[11px] text-[#9A8978] hover:text-[#C87D4B]">✎ 編輯</button>
+                                  </div>
+                                  <p className="text-sm text-[#4A3F35] leading-relaxed mt-1 whitespace-pre-wrap">{entry.text || '（留白的一張照片）'}</p>
                                   <p className="text-[11px] text-[#9A8978] mt-1">{getTimeStr(entry.createdAt)} {entry.tags?.join(' ')}</p>
                                 </div>
                               </div>
@@ -657,34 +870,73 @@
 
             {tab === 'badges' && (
               <section className="space-y-4">
-                <div className="paper-card rounded-3xl p-5 text-center">
-                  <div className="text-3xl mb-1">🏅</div>
+                <div className="paper-card rounded-3xl p-5 text-center space-y-2">
+                  <div className="text-3xl">🏅</div>
                   <h2 className="text-base font-bold">成就徽章館</h2>
-                  <p className="text-xs text-[#8C7A68] mt-1">已收集 {unlockedBadges.length} / {BADGES.length} 枚，持續紀錄就能點亮更多光點</p>
+                  <p className="text-xs text-[#8C7A68]">已收集 {totalUnlockedCount} / {totalBadgeCount} 枚，持續紀錄就能點亮更多光點</p>
+                  <button
+                    onClick={() => setIsBadgeModalOpen(true)}
+                    className="mt-1 px-4 py-2 rounded-full bg-[#C87D4B] text-white text-xs font-medium active:scale-95 transition"
+                  >
+                    ＋ 手動新增成就
+                  </button>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  {BADGES.map(b => {
-                    const unlocked = b.check(entries, streak);
-                    return (
-                      <div key={b.id} className={`rounded-3xl p-4 border text-center transition ${unlocked ? 'bg-[#FFFDF9] border-[#E8D5BC] shadow-sm' : 'bg-[#F3EDE4]/70 border-[#E8E0D5] opacity-60 grayscale'}`}>
-                        <div className="text-3xl mb-2">{b.icon}</div>
-                        <div className="text-sm font-bold text-[#4A3F35]">{b.title}</div>
-                        <div className="text-[11px] text-[#8C7A68] mt-1">{b.desc}</div>
-                        <div className={`mt-2 text-[10px] font-semibold ${unlocked ? 'text-emerald-600' : 'text-stone-400'}`}>
-                          {unlocked ? '已解鎖' : '尚未解鎖'}
+
+                {/* Custom Badges */}
+                {customBadges.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold text-[#8C7A68] px-1">我的自訂成就（點擊卡片可切換達成狀態）</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                      {customBadges.map(b => (
+                        <div
+                          key={b.id}
+                          onClick={() => handleToggleCustomBadge(b.id)}
+                          className={`relative cursor-pointer rounded-3xl p-4 border text-center transition active:scale-[0.98] ${b.unlocked ? 'bg-[#FFFDF9] border-[#E8D5BC] shadow-sm' : 'bg-[#F3EDE4]/70 border-[#E8E0D5] opacity-75'}`}
+                        >
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteCustomBadge(b.id); }}
+                            className="absolute top-2.5 right-3 text-[11px] text-[#9A8978] hover:text-rose-500"
+                            title="刪除成就"
+                          >✕</button>
+                          <div className={`text-3xl mb-2 ${b.unlocked ? '' : 'grayscale'}`}>{b.icon}</div>
+                          <div className="text-sm font-bold text-[#4A3F35]">{b.title}</div>
+                          <div className="text-[11px] text-[#8C7A68] mt-1">{b.desc}</div>
+                          <div className={`mt-2 text-[10px] font-semibold ${b.unlocked ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            {b.unlocked ? '✓ 已達成' : '點此標記達成'}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* System Badges */}
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold text-[#8C7A68] px-1">系統里程碑</h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    {SYSTEM_BADGES.map(b => {
+                      const unlocked = b.check(entries, streak);
+                      return (
+                        <div key={b.id} className={`rounded-3xl p-4 border text-center transition ${unlocked ? 'bg-[#FFFDF9] border-[#E8D5BC] shadow-sm' : 'bg-[#F3EDE4]/70 border-[#E8E0D5] opacity-60 grayscale'}`}>
+                          <div className="text-3xl mb-2">{b.icon}</div>
+                          <div className="text-sm font-bold text-[#4A3F35]">{b.title}</div>
+                          <div className="text-[11px] text-[#8C7A68] mt-1">{b.desc}</div>
+                          <div className={`mt-2 text-[10px] font-semibold ${unlocked ? 'text-emerald-600' : 'text-stone-400'}`}>
+                            {unlocked ? '已解鎖' : '尚未解鎖'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </section>
             )}
 
             {tab === 'settings' && (
               <section className="space-y-4">
-                {/* Custom Moods */}
+                {/* Custom Moods & Icons */}
                 <div className="paper-card rounded-3xl p-4 space-y-3">
-                  <h2 className="text-sm font-bold">自訂心情卡片</h2>
+                  <h2 className="text-sm font-bold">自訂心情卡片與 Icon</h2>
                   <div className="flex flex-wrap gap-2">
                     {moods.map(m => {
                       const c = getColor(m.colorId);
@@ -698,9 +950,13 @@
                   </div>
                   <div className="pt-2 border-t border-[#EFE5D8] space-y-2.5">
                     <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                      {EMOJI_CHOICES.map(em => (
+                      {moodIcons.map(em => (
                         <button key={em} onClick={() => setNewMoodEmoji(em)} className={`w-9 h-9 shrink-0 rounded-xl text-lg border ${newMoodEmoji === em ? 'bg-amber-50 border-amber-400' : 'bg-white border-[#EFE5D8]'}`}>{em}</button>
                       ))}
+                    </div>
+                    <div className="flex gap-2 items-center">
+                      <input value={newIconInput} onChange={e => setNewIconInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMoodIcon()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-1.5 text-xs" placeholder="貼上新的 Emoji 加入上方 Icon 庫" />
+                      <button onClick={handleAddMoodIcon} className="px-3 py-1.5 rounded-xl bg-[#EFE5D8] text-[#4A3F35] text-xs font-medium shrink-0">＋加入 Icon</button>
                     </div>
                     <div className="flex items-center gap-2">
                       {COLOR_PRESETS.map(c => (
@@ -712,6 +968,25 @@
                       <input value={newMoodLabel} onChange={e => setNewMoodLabel(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMood()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入心情名稱，例如：超期待" />
                       <button onClick={handleAddMood} className="px-4 py-2 rounded-xl bg-[#4A3F35] text-white text-sm font-medium shrink-0">新增</button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Custom Booklet Theme Chapters */}
+                <div className="paper-card rounded-3xl p-4 space-y-3">
+                  <h2 className="text-sm font-bold">自訂小冊主題章節</h2>
+                  <p className="text-xs text-[#8C7A68]">例如：食物記、熊熊約會記，新增紀錄時就能選擇歸檔到哪個主題。</p>
+                  <div className="flex flex-wrap gap-2">
+                    {chapters.map(ch => (
+                      <span key={ch.id} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs bg-[#FAF3EA] border border-[#E8DCCB] text-[#5C4E41]">
+                        {ch.icon} {ch.title}
+                        <button onClick={() => handleDeleteChapter(ch.id)} className="ml-0.5 opacity-60 hover:opacity-100">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <input value={newChapterIcon} onChange={e => setNewChapterIcon(e.target.value)} className="w-12 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-sm" placeholder="📌" />
+                    <input value={newChapterTitle} onChange={e => setNewChapterTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddChapter()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入主題名稱，例如：旅行日記" />
+                    <button onClick={handleAddChapter} className="px-4 py-2 rounded-xl bg-[#4A3F35] text-white text-sm font-medium shrink-0">新增</button>
                   </div>
                 </div>
 
@@ -792,13 +1067,29 @@
             </div>
           </nav>
 
-          {/* Compose Drawer */}
+          {/* Compose / Edit Drawer */}
           {isComposeOpen && (
             <div className="fixed inset-0 z-40 bg-black/35 flex items-end justify-center" onClick={() => setIsComposeOpen(false)}>
-              <div className="w-full max-w-md bg-[#FFFDF9] rounded-t-3xl p-5 space-y-4 animate-slide-up max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="w-full max-w-md bg-[#FFFDF9] rounded-t-3xl p-5 space-y-3.5 animate-slide-up max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-base">寫下這一刻</h3>
+                  <h3 className="font-bold text-base">{editingEntryId ? '編輯這張卡片' : '寫下這一刻'}</h3>
                   <button onClick={() => setIsComposeOpen(false)} className="text-[#9A8978] text-lg px-2">✕</button>
+                </div>
+
+                {/* Theme chapter selector */}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-medium text-[#8C7A68]">收錄到哪個主題章節</div>
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                    {chapters.map(ch => (
+                      <button
+                        key={ch.id}
+                        onClick={() => setSelectedChapterId(ch.id)}
+                        className={`shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium border flex items-center gap-1 ${selectedChapterId === ch.id ? 'bg-[#4A3F35] text-white border-[#4A3F35]' : 'bg-white border-[#EFE5D8] text-[#7D6B5A]'}`}
+                      >
+                        <span>{ch.icon}</span><span>{ch.title}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Mood selector */}
@@ -863,8 +1154,26 @@
                     onClick={handleSaveEntry}
                     className="flex-1 py-3 rounded-2xl bg-[#C87D4B] text-white text-sm font-bold shadow-sm active:scale-[0.98] transition"
                   >
-                    收進小冊
+                    {editingEntryId ? '儲存修改' : '收進小冊'}
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Add Custom Badge Modal */}
+          {isBadgeModalOpen && (
+            <div className="fixed inset-0 z-40 bg-black/35 flex items-center justify-center p-5" onClick={() => setIsBadgeModalOpen(false)}>
+              <div className="w-full max-w-sm bg-[#FFFDF9] rounded-3xl p-5 space-y-3 animate-pop-in border border-[#EFE5D8]" onClick={e => e.stopPropagation()}>
+                <h3 className="font-bold text-base text-center">新增自訂成就</h3>
+                <div className="flex gap-2">
+                  <input value={newBadgeIcon} onChange={e => setNewBadgeIcon(e.target.value)} className="w-14 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-lg" placeholder="🏆" />
+                  <input value={newBadgeTitle} onChange={e => setNewBadgeTitle(e.target.value)} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="成就名稱，例如：連續早睡一週" />
+                </div>
+                <input value={newBadgeDesc} onChange={e => setNewBadgeDesc(e.target.value)} className="w-full bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="成就說明（選填）" />
+                <div className="flex gap-2 pt-1">
+                  <button onClick={() => setIsBadgeModalOpen(false)} className="flex-1 py-2.5 rounded-2xl bg-[#F3EDE4] text-[#6B5A49] text-sm font-medium">取消</button>
+                  <button onClick={handleAddCustomBadge} className="flex-1 py-2.5 rounded-2xl bg-[#C87D4B] text-white text-sm font-medium">新增成就</button>
                 </div>
               </div>
             </div>
