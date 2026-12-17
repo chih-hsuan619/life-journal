@@ -425,15 +425,45 @@
         return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
       }, [bookletPages]);
 
-      // Google Auth actions
+      // 處理 redirect 登入返回時的結果
+      useEffect(() => {
+        auth.getRedirectResult().catch((err) => {
+          console.error('redirect result error:', err);
+          if (err && err.code && err.code !== 'auth/popup-closed-by-user') {
+            setAuthError(`登入失敗（${err.code}）：${err.message || '請確認網域已加入 Firebase 授權網域'}`);
+          }
+        });
+      }, []);
+
+      // Google Auth actions（主畫面模式或彈窗被擋時自動改用 redirect 登入）
       const handleGoogleLogin = async () => {
         setAuthError('');
         const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (isStandalone) {
+          try {
+            await auth.signInWithRedirect(provider);
+          } catch (err) {
+            console.error(err);
+            setAuthError(`主畫面登入失敗（${err.code || 'error'}）：${err.message || '請稍後再試'}`);
+          }
+          return;
+        }
         try {
           await auth.signInWithPopup(provider);
         } catch (err) {
           console.error(err);
-          setAuthError('登入失敗，請稍後再試或允許瀏覽器跳出視窗。');
+          if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment' || err.code === 'auth/cancelled-popup-request') {
+            try {
+              await auth.signInWithRedirect(provider);
+              return;
+            } catch (err2) {
+              setAuthError(`登入失敗（${err2.code || 'error'}）：${err2.message || '請稍後再試'}`);
+              return;
+            }
+          }
+          setAuthError(`登入失敗（${err.code || 'error'}）：${err.message || '請稍後再試或允許瀏覽器跳出視窗。'}`);
         }
       };
 
