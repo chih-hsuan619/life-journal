@@ -22,6 +22,7 @@
       color: #4A3F35;
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior-y: none;
+      overflow-x: hidden;
     }
     .paper-card {
       background: #FFFDF9;
@@ -641,7 +642,7 @@
       const getChapterObj = (chapterId) => chapters.find(c => c.id === chapterId) || chapters[0] || DEFAULT_CHAPTERS[0];
 
       return (
-        <div className="min-h-screen max-w-md mx-auto relative safe-pb">
+        <div className="min-h-screen max-w-md mx-auto relative safe-pb overflow-x-hidden">
           {/* Top Bar */}
           <header className="sticky top-0 z-20 bg-[#FAF6F0]/90 backdrop-blur-md px-5 pt-4 pb-3 flex items-center justify-between border-b border-[#EFE5D8]/60">
             <div>
@@ -949,13 +950,13 @@
                     })}
                   </div>
                   <div className="pt-2 border-t border-[#EFE5D8] space-y-2.5">
-                    <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                    <div className="flex flex-wrap gap-2">
                       {moodIcons.map(em => (
                         <button key={em} onClick={() => setNewMoodEmoji(em)} className={`w-9 h-9 shrink-0 rounded-xl text-lg border ${newMoodEmoji === em ? 'bg-amber-50 border-amber-400' : 'bg-white border-[#EFE5D8]'}`}>{em}</button>
                       ))}
                     </div>
                     <div className="flex gap-2 items-center">
-                      <input value={newIconInput} onChange={e => setNewIconInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMoodIcon()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-1.5 text-xs" placeholder="貼上新的 Emoji 加入上方 Icon 庫" />
+                      <input value={newIconInput} onChange={e => setNewIconInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMoodIcon()} className="flex-1 min-w-0 bg-white border border-[#E8DCCB] rounded-xl px-3 py-1.5 text-xs" placeholder="貼上新的 Emoji 加入上方 Icon 庫" />
                       <button onClick={handleAddMoodIcon} className="px-3 py-1.5 rounded-xl bg-[#EFE5D8] text-[#4A3F35] text-xs font-medium shrink-0">＋加入 Icon</button>
                     </div>
                     <div className="flex items-center gap-2">
@@ -964,8 +965,8 @@
                       ))}
                     </div>
                     <div className="flex gap-2">
-                      <input value={newMoodEmoji} onChange={e => setNewMoodEmoji(e.target.value)} className="w-12 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-sm" placeholder="😀" />
-                      <input value={newMoodLabel} onChange={e => setNewMoodLabel(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMood()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入心情名稱，例如：超期待" />
+                      <input value={newMoodEmoji} onChange={e => setNewMoodEmoji(e.target.value)} className="w-12 shrink-0 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-sm" placeholder="😀" />
+                      <input value={newMoodLabel} onChange={e => setNewMoodLabel(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddMood()} className="flex-1 min-w-0 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入心情名稱，例如：超期待" />
                       <button onClick={handleAddMood} className="px-4 py-2 rounded-xl bg-[#4A3F35] text-white text-sm font-medium shrink-0">新增</button>
                     </div>
                   </div>
@@ -984,8 +985,8 @@
                     ))}
                   </div>
                   <div className="flex gap-2 pt-1">
-                    <input value={newChapterIcon} onChange={e => setNewChapterIcon(e.target.value)} className="w-12 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-sm" placeholder="📌" />
-                    <input value={newChapterTitle} onChange={e => setNewChapterTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddChapter()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入主題名稱，例如：旅行日記" />
+                    <input value={newChapterIcon} onChange={e => setNewChapterIcon(e.target.value)} className="w-12 shrink-0 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-sm" placeholder="📌" />
+                    <input value={newChapterTitle} onChange={e => setNewChapterTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddChapter()} className="flex-1 min-w-0 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入主題名稱，例如：旅行日記" />
                     <button onClick={handleAddChapter} className="px-4 py-2 rounded-xl bg-[#4A3F35] text-white text-sm font-medium shrink-0">新增</button>
                   </div>
                 </div>
@@ -1002,7 +1003,7 @@
                     ))}
                   </div>
                   <div className="flex gap-2 pt-1">
-                    <input value={newTagText} onChange={e => setNewTagText(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddTag()} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入標籤，例如：喝手搖" />
+                    <input value={newTagText} onChange={e => setNewTagText(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleAddTag()} className="flex-1 min-w-0 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="輸入標籤，例如：喝手搖" />
                     <button onClick={handleAddTag} className="px-4 py-2 rounded-xl bg-[#C87D4B] text-white text-sm font-medium shrink-0">新增</button>
                   </div>
                 </div>
@@ -1168,7 +1169,7 @@
                 <h3 className="font-bold text-base text-center">新增自訂成就</h3>
                 <div className="flex gap-2">
                   <input value={newBadgeIcon} onChange={e => setNewBadgeIcon(e.target.value)} className="w-14 text-center bg-white border border-[#E8DCCB] rounded-xl px-2 py-2 text-lg" placeholder="🏆" />
-                  <input value={newBadgeTitle} onChange={e => setNewBadgeTitle(e.target.value)} className="flex-1 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="成就名稱，例如：連續早睡一週" />
+                  <input value={newBadgeTitle} onChange={e => setNewBadgeTitle(e.target.value)} className="flex-1 min-w-0 bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="成就名稱，例如：連續早睡一週" />
                 </div>
                 <input value={newBadgeDesc} onChange={e => setNewBadgeDesc(e.target.value)} className="w-full bg-white border border-[#E8DCCB] rounded-xl px-3 py-2 text-sm" placeholder="成就說明（選填）" />
                 <div className="flex gap-2 pt-1">
