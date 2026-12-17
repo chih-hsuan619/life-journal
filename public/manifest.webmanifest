@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "拾光小冊",
+  "short_name": "拾光小冊",
+  "description": "記錄每天的心情與照片，選擇私藏或和好友分享。",
+  "lang": "zh-Hant-TW",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAF6F0",
+  "theme_color": "#FAF6F0",
+  "icons": [
+    { "src": "./icons/book-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/book-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/book-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
